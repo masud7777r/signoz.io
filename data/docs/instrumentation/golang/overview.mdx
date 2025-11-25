@@ -1,5 +1,5 @@
 ---
-date: 2025-01-15
+date: 2025-11-25
 id: overview
 title: Go OpenTelemetry Instrumentation
 description: Send traces from your Go application to SigNoz using OpenTelemetry
@@ -167,9 +167,680 @@ func main() {
 
 ## Framework instrumentation
 
-Choose your web framework to add automatic HTTP instrumentation:
+<Tabs entityName="golang-framework">
+  <TabItem value="overview" label="Overview" default>
+    Choose your Go framework or library to add automatic instrumentation without leaving this page.
+    Use the **Library guides** tab to pick a category and specific integration. The default selection shows
+    every option with **net/http** pre-selected so you can start from the standard library and then explore
+    community frameworks, databases, and gRPC helpers.
+</TabItem>
+  <TabItem value="libraries" label="Library guides">
+    <GolangLibraryTabs defaultCategory="all" defaultLibrary="net-http">
+<GolangLibraryTab value="net-http" label="net/http" category="web">
 
-<GolangInstrumentationListicle />
+This guide shows you how to add OpenTelemetry instrumentation to net/http (standard library).
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds net/http-specific tracing to that foundation.
+</Admonition>
+
+### Install net/http instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp
+```
+
+### Complete example
+
+Full working example using standard net/http:
+
+```go
+// Install deps:
+// go get go.opentelemetry.io/otel
+// go get go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+)
+
+func initTracer(ctx context.Context) (func(context.Context) error, error) {
+	// core initTracer from opentelemetry-golang.mdx
+	return nil, nil
+}
+
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+
+	shutdown, err := initTracer(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer shutdown(ctx)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		span := trace.SpanFromContext(r.Context())
+		span.SetAttributes(attribute.String("custom.key", "value"))
+		fmt.Fprint(w, "Hello net/http with tracing!")
+	})
+
+	// Instrumented handler
+	handler := otelhttp.NewHandler(mux, "net-http-server")
+	log.Println("Server starting on :8080")
+	log.Fatal(http.ListenAndServe(":8080", handler))
+}
+```
+
+### Manual tracing hook
+
+Access span in handlers:
+
+```go
+mux.HandleFunc("/manual", func(w http.ResponseWriter, r *http.Request) {
+	span := trace.SpanFromContext(r.Context())
+	span.SetAttributes(attribute.String("manual.key", "value"))
+	span.AddEvent("manual.event")
+	fmt.Fprint(w, "Manual tracing!")
+})
+```
+
+### Sample application
+
+Complete example: [go-examples/net-http](https://github.com/SigNoz/go-examples/tree/main/net-http)
+
+### Validate
+
+1. Run app, `curl localhost:8080`
+2. Check SigNoz Traces for `net-http-server` spans
+
+</GolangLibraryTab>
+<GolangLibraryTab value="gin" label="Gin" category="web">
+
+This guide shows you how to add OpenTelemetry instrumentation to a Gin application.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds Gin-specific middleware to that foundation.
+</Admonition>
+
+### Install Gin instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin
+```
+
+### Add middleware + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin
+
+import (
+	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// After core OpenTelemetry initTracer()...
+
+r := gin.Default()
+
+// Bare minimum middleware
+r.Use(otelgin.Middleware("my-gin-service"))
+
+// Hooking manual tracing
+r.GET("/", func(c *gin.Context) {
+	ctx := c.Request.Context()
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.String("custom.key", "value"))
+	span.AddEvent("manual.event")
+	c.JSON(200, gin.H{"message": "Hello traced Gin!"})
+})
+```
+
+### Sample application
+
+[go-examples/gin](https://github.com/SigNoz/go-examples/tree/main/gin)
+
+### Validate
+
+curl requests → SigNoz Traces → Gin spans
+
+</GolangLibraryTab>
+<GolangLibraryTab value="echo" label="Echo" category="web">
+
+This guide shows you how to add OpenTelemetry instrumentation to an Echo application.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds Echo-specific middleware to that foundation.
+</Admonition>
+
+### Install Echo instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/v4/otelecho
+```
+
+### Add middleware + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/v4/otelecho
+
+import (
+	"net/http"
+
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/v4/otelecho"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// After core OpenTelemetry initTracer()...
+
+e := echo.New()
+e.Use(middleware.Recover())
+
+// Bare minimum middleware
+e.Use(otelecho.Middleware("my-echo-service"))
+
+// Hooking manual tracing
+e.GET("/", func(c echo.Context) error {
+	span := trace.SpanFromContext(c.Request().Context())
+	span.SetAttributes(attribute.String("custom.key", "value"))
+	span.AddEvent("manual.event")
+	return c.String(http.StatusOK, "Hello traced Echo!")
+})
+```
+
+### Sample application
+
+[go-examples/echo](https://github.com/SigNoz/go-examples/tree/main/echo)
+
+### Validate
+
+1. Start your Echo application
+2. Make requests: `curl http://localhost:8080/`
+3. Open SigNoz → **Traces**
+4. Filter by service name to see Echo spans (e.g., `GET /`)
+
+Spans include: `http.method`, `http.route`, `http.status_code`
+
+</GolangLibraryTab>
+<GolangLibraryTab value="fiber" label="Fiber" category="web">
+
+This guide shows you how to add OpenTelemetry instrumentation to a Fiber application.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds Fiber-specific middleware to that foundation.
+</Admonition>
+
+### Install Fiber instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/github.com/gofiber/fiber/v2/otelfiber
+```
+
+### Add middleware + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/github.com/gofiber/fiber/v2/otelfiber
+
+import (
+	"github.com/gofiber/fiber/v2"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gofiber/fiber/v2/otelfiber"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// After core OpenTelemetry initTracer()...
+
+app := fiber.New()
+
+// Bare minimum middleware
+app.Use(otelfiber.Middleware("my-fiber-service"))
+
+// Hooking manual tracing
+app.Get("/", func(c *fiber.Ctx) error {
+	span := trace.SpanFromContext(c.Context())
+	span.SetAttributes(attribute.String("custom.key", "value"))
+	span.AddEvent("manual.event")
+	return c.SendString("Hello traced Fiber!")
+})
+```
+
+### Sample application
+
+[go-examples/fiber](https://github.com/SigNoz/go-examples/tree/main/fiber)
+
+### Validate
+
+1. Start your Fiber application
+2. Make requests: `curl http://localhost:8080/`
+3. Open SigNoz → **Traces**
+4. Filter by service name to see Fiber spans (e.g., `GET /`)
+
+Spans include: `http.method`, `http.route`, `http.status_code`
+
+</GolangLibraryTab>
+<GolangLibraryTab value="chi" label="Chi" category="web">
+
+This guide shows you how to add OpenTelemetry instrumentation to a Chi application.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds Chi-specific middleware to that foundation.
+</Admonition>
+
+### Install Chi instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/github.com/go-chi/chi/v5/otelchi
+```
+
+### Add middleware + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/github.com/go-chi/chi/v5/otelchi
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/go-chi/chi/v5/otelchi"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// After core OpenTelemetry initTracer()...
+
+r := chi.NewRouter()
+r.Use(middleware.Recoverer)
+r.Use(middleware.Logger)
+
+// Bare minimum middleware
+r.Use(otelchi.Middleware("my-chi-service"))
+
+// Hooking manual tracing
+r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+	span := trace.SpanFromContext(r.Context())
+	span.SetAttributes(attribute.String("custom.key", "value"))
+	span.AddEvent("manual.event")
+	w.Write([]byte("Hello traced Chi!"))
+})
+```
+
+### Sample application
+
+[go-examples/chi](https://github.com/SigNoz/go-examples/tree/main/chi)
+
+### Validate
+
+1. Start your Chi application
+2. Make requests: `curl http://localhost:8080/`
+3. Open SigNoz → **Traces**
+4. Filter by service name to see Chi spans (e.g., `GET /`)
+
+Spans include: `http.method`, `http.route`, `http.status_code`
+
+</GolangLibraryTab>
+<GolangLibraryTab value="gorilla" label="Gorilla Mux" category="web">
+
+This guide shows you how to add OpenTelemetry instrumentation to a Gorilla Mux application.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds Gorilla-specific middleware to that foundation.
+</Admonition>
+
+### Install Gorilla instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/github.com/gorilla/mux/otelmux
+```
+
+### Add middleware + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/github.com/gorilla/mux/otelmux
+
+import (
+	"net/http"
+
+	"github.com/gorilla/mux"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gorilla/mux/otelmux"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// After core OpenTelemetry initTracer()...
+
+r := mux.NewRouter()
+
+// Bare minimum middleware
+r.Use(otelmux.Middleware("my-gorilla-service"))
+
+// Hooking manual tracing
+r.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	span := trace.SpanFromContext(r.Context())
+	span.SetAttributes(attribute.String("custom.key", "value"))
+	span.AddEvent("manual.event")
+	w.Write([]byte("Hello traced Gorilla!"))
+})
+```
+
+### Sample application
+
+[go-examples/gorilla](https://github.com/SigNoz/go-examples/tree/main/gorilla)
+
+### Validate
+
+1. Start your Gorilla application
+2. Make requests: `curl http://localhost:8080/`
+3. Open SigNoz → **Traces**
+4. Filter by service name to see Gorilla spans (e.g., `GET /`)
+
+Spans include: `http.method`, `http.route`, `http.status_code`
+
+</GolangLibraryTab>
+<GolangLibraryTab value="database-sql" label="database/sql" category="database">
+
+This guide shows you how to add OpenTelemetry instrumentation to database/sql.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds database/sql-specific tracing.
+</Admonition>
+
+### Install database/sql instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/database/sql/otelsql
+```
+
+### Register driver + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/database/sql/otelsql
+
+import (
+	"database/sql"
+	_ "github.com/lib/pq" // or your driver
+
+	"go.opentelemetry.io/contrib/instrumentation/database/sql/otelsql"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// Register instrumented driver
+sql.Register("postgres", otelsql.WrapDriver("postgres", otelsql.WithAttributes(
+	attribute.String("db.system", "postgresql"),
+)))
+
+db, err := sql.Open("postgres", dsn)
+
+// Usage with manual tracing
+ctx := context.Background()
+span := trace.SpanFromContext(ctx)
+ctx, child := otel.Tracer("db").Start(ctx, "manual-query")
+defer child.End()
+
+rows, err := db.QueryContext(ctx, "SELECT * FROM users")
+```
+
+### Sample application
+
+[go-examples/database-sql](https://github.com/SigNoz/go-examples/tree/main/database-sql)
+
+### Validate
+
+1. Run app, execute queries
+2. Open SigNoz → **Traces**
+3. Look for spans like `db.query` or `db.execute`
+
+Spans include: `db.statement`, `db.system`, `db.operation`
+
+</GolangLibraryTab>
+<GolangLibraryTab value="gorm" label="GORM" category="database">
+
+This guide shows you how to add OpenTelemetry instrumentation to GORM, the popular Go ORM.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds GORM-specific tracing to that foundation.
+</Admonition>
+
+### Install GORM OpenTelemetry plugin
+
+```bash
+go get gorm.io/plugin/opentelemetry/tracing
+```
+
+### Configure GORM with tracing
+
+```go
+import (
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/plugin/opentelemetry/tracing"
+)
+
+func initDB() (*gorm.DB, error) {
+	dsn := "host=localhost user=postgres password=secret dbname=myapp port=5432"
+
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		return nil, err
+	}
+
+	// Add OpenTelemetry tracing plugin
+	if err := db.Use(tracing.NewPlugin()); err != nil {
+		return nil, err
+	}
+
+	return db, nil
+}
+```
+
+Always use `db.WithContext(ctx)` for trace propagation.
+
+### Sample application
+
+[go-examples/gorm](https://github.com/SigNoz/go-examples/tree/main/gorm)
+
+### Validate
+
+1. Run app, perform DB operations
+2. Open SigNoz → **Traces**
+3. Look for spans like `gorm.Create`, `gorm.Query`
+
+</GolangLibraryTab>
+<GolangLibraryTab value="mongo" label="MongoDB" category="database">
+
+This guide shows you how to add OpenTelemetry instrumentation to MongoDB driver.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first.
+</Admonition>
+
+### Install MongoDB instrumentation
+
+```bash
+go get go.mongodb.org/mongo-driver/mongo
+go get go.opentelemetry.io/contrib/instrumentation/go.mongodb.org/mongo-driver/mongo/otelmongo
+```
+
+### Instrument MongoDB client
+
+```go
+import (
+	"context"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.opentelemetry.io/contrib/instrumentation/go.mongodb.org/mongo-driver/mongo/otelmongo"
+)
+
+client, err := mongo.Connect(options.Client().ApplyURI("mongodb://localhost:27017"))
+// otelmongo wraps automatically with OTEL_RESOURCE_ATTRIBUTES
+```
+
+### Sample application
+
+[go-examples/mongo](https://github.com/SigNoz/go-examples/tree/main/mongo)
+
+### Validate
+
+1. Run app, perform Mongo operations
+2. Open SigNoz → **Traces**
+3. Look for `mongo.command` spans
+
+</GolangLibraryTab>
+<GolangLibraryTab value="redis" label="Redis" category="database">
+
+This guide shows you how to add OpenTelemetry instrumentation to Redis.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first.
+</Admonition>
+
+### Install Redis instrumentation
+
+```bash
+go get github.com/redis/go-redis/v9
+go get go.opentelemetry.io/contrib/instrumentation/github.com/redis/go-redis/v9/otelredis/v9
+```
+
+### Instrument Redis client
+
+```go
+import (
+	"context"
+	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/redis/go-redis/v9/otelredis/v9"
+)
+
+rdb := otelredis.New(
+	v9.NewClient(&v9.Options{Addr: "localhost:6379"}),
+	otelredis.WithAttributes(
+		attribute.String("redis.db.system", "redis"),
+	),
+)
+```
+
+### Sample application
+
+[go-examples/redis](https://github.com/SigNoz/go-examples/tree/main/redis)
+
+### Validate
+
+1. Run app, perform Redis operations
+2. Open SigNoz → **Traces**
+3. Look for `redis.command` spans
+
+</GolangLibraryTab>
+<GolangLibraryTab value="grpc-server" label="gRPC Server" category="grpc">
+
+This guide shows you how to add OpenTelemetry instrumentation to a gRPC server in Go.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds gRPC-specific instrumentation to that foundation.
+</Admonition>
+
+### Install gRPC instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc
+```
+
+### Add server interceptors
+
+```go
+import (
+	"google.golang.org/grpc"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+)
+
+// After core OpenTelemetry initTracer()...
+
+s := grpc.NewServer(
+	grpc.StatsHandler(otelgrpc.NewServerHandler()),
+)
+```
+
+### Sample application
+
+[go-examples/grpc-server](https://github.com/SigNoz/go-examples/tree/main/grpc-server)
+
+### Validate
+
+1. Start gRPC server
+2. `grpcurl -plaintext localhost:50051 list`
+3. Open SigNoz → **Traces** → gRPC spans (`rpc.system=grpc`)
+
+</GolangLibraryTab>
+<GolangLibraryTab value="grpc-client" label="gRPC Client" category="grpc">
+
+This guide shows you how to add OpenTelemetry instrumentation to a gRPC client in Go.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first.
+</Admonition>
+
+### Install gRPC instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc
+```
+
+### Add client interceptors
+
+```go
+import (
+	"google.golang.org/grpc"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+)
+
+cc, err := grpc.NewClient(serverUrl,
+	grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
+)
+```
+
+### Sample application
+
+[go-examples/grpc-client](https://github.com/SigNoz/go-examples/tree/main/grpc-client)
+
+### Validate
+
+1. Run client making gRPC calls
+2. Open SigNoz → **Traces** → client gRPC spans
+
+</GolangLibraryTab>
+</GolangLibraryTabs>
+</TabItem>
+</Tabs>
+
 ## Validate
 
 After running your instrumented application, verify traces appear in SigNoz:

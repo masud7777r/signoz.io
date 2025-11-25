@@ -346,22 +346,12 @@ module.exports = () => {
         },
         {
           source: '/docs/instrumentation/opentelemetry-golang',
-          destination: '/docs/instrumentation/golang/opentelemetry-golang',
+          destination: '/docs/instrumentation/golang/overview',
           permanent: true,
         },
         {
           source: '/docs/instrumentation/opentelemetry-golang/',
-          destination: '/docs/instrumentation/golang/opentelemetry-golang/',
-          permanent: true,
-        },
-        {
-          source: '/docs/instrumentation/opentelemetry-golang',
-          destination: '/docs/instrumentation/golang',
-          permanent: true,
-        },
-        {
-          source: '/docs/instrumentation/opentelemetry-golang/',
-          destination: '/docs/instrumentation/golang/',
+          destination: '/docs/instrumentation/golang/overview',
           permanent: true,
         },
         {

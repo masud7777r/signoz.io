@@ -39,7 +39,8 @@ import TrackingLink from './TrackingLink'
 import APMQuickStartOverview from './APM/APMQuickStartOverview'
 import APMInstrumentationListicle from './APM/APMInstrumentationListicle'
 import JavascriptInstrumentationListicle from './APM/JavascriptInstrumentationListicle'
-import GolangInstrumentationListicle from './APM/GolangInstrumentationListicle'
+import GolangLibraryTabs from './APM/GolangLibraryTabs'
+import GolangLibraryTab from './APM/GolangLibraryTab'
 import MDXButton from './MDXButton/MDXButton'
 import IconCardGrid from './Card/IconCardGrid'
 import LogsQuickStartOverview from './Logs/LogsQuickStartOverview'
@@ -110,7 +111,8 @@ export const components: MDXComponents = {
   APMQuickStartOverview,
   APMInstrumentationListicle,
   JavascriptInstrumentationListicle,
-  GolangInstrumentationListicle,
+  GolangLibraryTabs,
+  GolangLibraryTab,
   MDXButton,
   IconCardGrid,
   LogsQuickStartOverview,
