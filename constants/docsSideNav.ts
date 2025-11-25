@@ -986,23 +986,13 @@ const docsSideNav = [
           },
           {
             type: 'doc',
-            label: 'Golang',
-            route: '/docs/instrumentation/opentelemetry-golang',
+            label: 'Go',
+            route: '/docs/instrumentation/golang/overview',
           },
           {
             type: 'doc',
             label: 'PHP',
             route: '/docs/instrumentation/opentelemetry-php',
-          },
-          {
-            type: 'doc',
-            label: 'Laravel',
-            route: '/docs/instrumentation/opentelemetry-laravel',
-          },
-          {
-            type: 'doc',
-            label: '.NET',
-            route: '/docs/instrumentation/opentelemetry-dotnet',
           },
           {
             type: 'doc',

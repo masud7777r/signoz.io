@@ -1,0 +1,102 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-net-http
+title: net/http OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to standard library net/http
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to net/http (standard library).
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds net/http-specific tracing to that foundation.
+</Admonition>
+
+## Install net/http instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp
+```
+
+## Complete example
+
+Full working example using standard net/http:
+
+```go
+// Install deps:
+// go get go.opentelemetry.io/otel
+// go get go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp
+
+package main
+
+import (
+	"context"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"time"
+
+	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/trace"
+)
+
+func initTracer(ctx context.Context) (func(context.Context) error, error) {
+	// core initTracer from opentelemetry-golang.mdx
+	return nil, nil
+}
+
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+
+	shutdown, err := initTracer(ctx)
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer shutdown(ctx)
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		span := trace.SpanFromContext(r.Context())
+		span.SetAttributes(attribute.String("custom.key", "value"))
+		fmt.Fprint(w, "Hello net/http with tracing!")
+	})
+
+	// Instrumented handler
+	handler := otelhttp.NewHandler(mux, "net-http-server")
+	log.Println("Server starting on :8080")
+	log.Fatal(http.ListenAndServe(":8080", handler))
+}
+```
+
+## Manual tracing hook
+
+Access span in handlers:
+
+```go
+mux.HandleFunc("/manual", func(w http.ResponseWriter, r *http.Request) {
+	span := trace.SpanFromContext(r.Context())
+	span.SetAttributes(attribute.String("manual.key", "value"))
+	span.AddEvent("manual.event")
+	fmt.Fprint(w, "Manual tracing!")
+})
+```
+
+## Sample application
+
+Complete example: [go-examples/net-http](https://github.com/SigNoz/go-examples/tree/main/net-http)
+
+## Validate
+
+1. Run app, `curl localhost:8080`
+2. Check SigNoz Traces for `net-http-server` spans
+
+## Next steps
+
+- [Gin instrumentation](/docs/instrumentation/golang/gin)

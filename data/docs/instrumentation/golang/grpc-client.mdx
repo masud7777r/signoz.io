@@ -1,0 +1,47 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-grpc-client
+title: gRPC Client OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to your Go gRPC client
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to a gRPC client in Go.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first.
+</Admonition>
+
+## Install gRPC instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc
+```
+
+## Add client interceptors
+
+```go
+import (
+	"google.golang.org/grpc"
+	"go.opentelemetry.io/contrib/instrumentation/google.golang.org/grpc/otelgrpc"
+)
+
+cc, err := grpc.NewClient(serverUrl,
+	grpc.WithStatsHandler(otelgrpc.NewClientHandler()),
+)
+```
+
+## Sample application
+
+[go-examples/grpc-client](https://github.com/SigNoz/go-examples/tree/main/grpc-client)
+
+## Validate
+
+1. Run client making gRPC calls
+2. Open SigNoz → **Traces** → client gRPC spans
+
+## Next steps
+
+- [Back to overview](/docs/instrumentation/golang/opentelemetry-golang)

@@ -1,0 +1,50 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-mongo
+title: MongoDB OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to MongoDB Go driver
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to MongoDB driver.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first.
+</Admonition>
+
+## Install MongoDB instrumentation
+
+```bash
+go get go.mongodb.org/mongo-driver/mongo
+go get go.opentelemetry.io/contrib/instrumentation/go.mongodb.org/mongo-driver/mongo/otelmongo
+```
+
+## Instrument MongoDB client
+
+```go
+import (
+	"context"
+	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
+	"go.opentelemetry.io/contrib/instrumentation/go.mongodb.org/mongo-driver/mongo/otelmongo"
+)
+
+client, err := mongo.Connect(options.Client().ApplyURI("mongodb://localhost:27017"))
+// otelmongo wraps automatically with OTEL_RESOURCE_ATTRIBUTES
+```
+
+## Sample application
+
+[go-examples/mongo](https://github.com/SigNoz/go-examples/tree/main/mongo)
+
+## Validate
+
+1. Run app, perform Mongo operations
+2. Open SigNoz → **Traces**
+3. Look for `mongo.command` spans
+
+## Next steps
+
+- [Redis instrumentation](/docs/instrumentation/golang/redis)

@@ -1,0 +1,70 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-echo
+title: Echo OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to your Echo web application
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to an Echo application.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds Echo-specific middleware to that foundation.
+</Admonition>
+
+## Install Echo instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/v4/otelecho
+```
+
+## Add middleware + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/v4/otelecho
+
+import (
+	"net/http"
+
+	"github.com/labstack/echo/v4"
+	"github.com/labstack/echo/v4/middleware"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/labstack/echo/v4/otelecho"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// After core OpenTelemetry initTracer()...
+
+e := echo.New()
+e.Use(middleware.Recover())
+
+// Bare minimum middleware
+e.Use(otelecho.Middleware("my-echo-service"))
+
+// Hooking manual tracing
+e.GET("/", func(c echo.Context) error {
+	span := trace.SpanFromContext(c.Request().Context())
+	span.SetAttributes(attribute.String("custom.key", "value"))
+	span.AddEvent("manual.event")
+	return c.String(http.StatusOK, "Hello traced Echo!")
+})
+```
+
+## Sample application
+
+[go-examples/echo](https://github.com/SigNoz/go-examples/tree/main/echo)
+
+## Validate
+
+1. Start your Echo application
+2. Make requests: `curl http://localhost:8080/`
+3. Open SigNoz → **Traces**
+4. Filter by service name to see Echo spans (e.g., `GET /`)
+
+Spans include: `http.method`, `http.route`, `http.status_code`
+
+## Next steps
+
+- [Fiber instrumentation](/docs/instrumentation/golang/fiber)

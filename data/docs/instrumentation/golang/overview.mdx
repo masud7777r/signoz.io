@@ -1,0 +1,298 @@
+---
+date: 2025-01-15
+id: overview
+title: Go OpenTelemetry Instrumentation
+description: Send traces from your Go application to SigNoz using OpenTelemetry
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+hide_table_of_contents: false
+---
+This guide shows you how to instrument your Go application with OpenTelemetry and send traces to SigNoz.
+<Admonition type="info">
+  Using self-hosted SigNoz? Most steps are identical. To adapt this guide, update the endpoint and
+  remove the ingestion key header as shown in [Cloud →
+  Self-Hosted](https://signoz.io/docs/ingestion/cloud-vs-self-hosted/#cloud-to-self-hosted).
+</Admonition>
+## Prerequisites
+- Go 1.21 or later
+- A SigNoz Cloud account or self-hosted SigNoz instance
+- Your application code
+## Send traces to SigNoz
+<Tabs entityName="deployment">
+<TabItem value="vm" label="VM" default>
+### Step 1. Set environment variables
+Set the following environment variables to configure the OpenTelemetry exporter:
+```bash
+export OTEL_EXPORTER_OTLP_ENDPOINT="https://ingest.<region>.signoz.cloud:443"
+export OTEL_EXPORTER_OTLP_HEADERS="signoz-ingestion-key=<your-ingestion-key>"
+export OTEL_SERVICE_NAME="<service-name>"
+```
+Replace the following:
+- `<region>`: Your SigNoz Cloud region (`us`, `eu`, or `in`). See [endpoints](https://signoz.io/docs/ingestion/signoz-cloud/overview/#endpoint).
+- `<your-ingestion-key>`: Your SigNoz [ingestion key](https://signoz.io/docs/ingestion/signoz-cloud/keys/).
+- `<service-name>`: A descriptive name for your service (e.g., `payment-service`).
+</TabItem>
+<TabItem value="k8s" label="Kubernetes">
+### Step 1. Install OTel Collector and set environment variables
+For Kubernetes deployments, install the OpenTelemetry Collector in your cluster following the [Kubernetes infrastructure monitoring guide](https://signoz.io/docs/tutorial/kubernetes-infra-metrics/).
+Then add these environment variables to your deployment manifest:
+```yaml
+env:
+  - name: OTEL_EXPORTER_OTLP_ENDPOINT
+    value: 'http://otel-collector.observability:4317'
+  - name: OTEL_SERVICE_NAME
+    value: '<service-name>'
+```
+Replace `<service-name>` with a descriptive name for your service.
+<Admonition type="tip">
+  When using an in-cluster collector, you don't need the ingestion key header—the collector handles
+  authentication to SigNoz Cloud.
+</Admonition>
+</TabItem>
+<TabItem value="windows" label="Windows">
+### Step 1. Set environment variables (PowerShell)
+```powershell
+$env:OTEL_EXPORTER_OTLP_ENDPOINT = "https://ingest.<region>.signoz.cloud:443"
+$env:OTEL_EXPORTER_OTLP_HEADERS = "signoz-ingestion-key=<your-ingestion-key>"
+$env:OTEL_SERVICE_NAME = "<service-name>"
+```
+Replace the following:
+- `<region>`: Your SigNoz Cloud region (`us`, `eu`, or `in`).
+- `<your-ingestion-key>`: Your SigNoz [ingestion key](https://signoz.io/docs/ingestion/signoz-cloud/keys/).
+- `<service-name>`: A descriptive name for your service.
+</TabItem>
+</Tabs>
+### Step 2. Install OpenTelemetry packages
+
+Run the following command in your project directory:
+
+```bash
+go get go.opentelemetry.io/otel \
+  go.opentelemetry.io/otel/sdk \
+  go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc
+```
+
+### Step 3. Create the tracer initialization
+
+Create a file named `tracing.go` in your project:
+
+```go:tracing.go
+package main
+
+import (
+	"context"
+	"log"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracegrpc"
+	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/sdk/resource"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	semconv "go.opentelemetry.io/otel/semconv/v1.24.0"
+)
+func initTracer(ctx context.Context) (func(context.Context) error, error) {
+	// Create OTLP exporter - reads OTEL_EXPORTER_OTLP_* from environment
+	exporter, err := otlptracegrpc.New(ctx)
+	if err != nil {
+		return nil, err
+	}
+
+	// Create resource with service information
+	res, err := resource.New(ctx,
+		resource.WithFromEnv(),   // Reads OTEL_SERVICE_NAME, OTEL_RESOURCE_ATTRIBUTES
+		resource.WithHost(),      // Adds host information
+		resource.WithOS(),        // Adds OS information
+		resource.WithProcess(),   // Adds process information
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	// Create TracerProvider
+	tp := sdktrace.NewTracerProvider(
+		sdktrace.WithBatcher(exporter),
+		sdktrace.WithResource(res),
+		sdktrace.WithSampler(sdktrace.AlwaysSample()),
+	)
+
+	// Set global TracerProvider and propagator
+	otel.SetTracerProvider(tp)
+	otel.SetTextMapPropagator(propagation.NewCompositeTextMapPropagator(
+		propagation.TraceContext{},
+		propagation.Baggage{},
+	))
+
+	return tp.Shutdown, nil
+}
+```
+
+**Why this code is vendor-agnostic:**
+
+- Uses `otlptracegrpc.New(ctx)` which reads `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_HEADERS` from environment
+- Uses `resource.WithFromEnv()` which reads `OTEL_SERVICE_NAME` from environment
+- No hardcoded endpoints or SigNoz-specific configuration
+- Works with any OTLP-compatible backend
+
+### Step 4. Initialize in your main function
+
+```go:main.go
+package main
+
+import (
+	"context"
+	"log"
+	"os"
+	"os/signal"
+)
+
+func main() {
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+
+	// Initialize OpenTelemetry
+	shutdown, err := initTracer(ctx)
+	if err != nil {
+		log.Fatalf("Failed to initialize tracer: %v", err)
+	}
+	defer func() {
+		if err := shutdown(ctx); err != nil {
+			log.Printf("Error shutting down tracer: %v", err)
+		}
+	}()
+
+	// Your application code here
+	log.Println("Application started with OpenTelemetry tracing")
+}
+```
+
+## Framework instrumentation
+
+Choose your web framework to add automatic HTTP instrumentation:
+
+<GolangInstrumentationListicle />
+## Validate
+
+After running your instrumented application, verify traces appear in SigNoz:
+
+1. Generate some traffic by making requests to your application.
+2. Open SigNoz and navigate to **Services**.
+3. Click **Refresh** and look for your service name.
+4. Navigate to **Traces** to see individual trace details.
+
+<Figure
+  src="/img/docs/instrumentation/golang/traces-list.webp"
+  alt="Go application traces in SigNoz"
+  caption="Traces from your Go application appearing in SigNoz"
+/>
+
+## Troubleshooting
+
+### Traces not appearing
+
+**Check environment variables are set:**
+
+```bash
+echo $OTEL_EXPORTER_OTLP_ENDPOINT
+echo $OTEL_SERVICE_NAME
+```
+
+**Verify network connectivity:**
+
+```bash
+# For SigNoz Cloud
+curl -v https://ingest.<region>.signoz.cloud:443/v1/traces
+```
+
+**Enable debug logging:**
+
+```go
+import "go.opentelemetry.io/otel/sdk/trace"
+
+tp := sdktrace.NewTracerProvider(
+    // ... other options
+    sdktrace.WithSampler(sdktrace.AlwaysSample()),
+)
+```
+
+### Connection refused errors
+
+- **VM**: Verify the endpoint URL and that your firewall allows outbound HTTPS
+- **Kubernetes**: Ensure the OTel Collector service is running and accessible
+- **Self-hosted**: Confirm the collector is listening on the expected port
+
+### Missing spans
+
+Ensure you're using instrumented versions of HTTP clients and database drivers.
+See the framework-specific guides linked above.
+
+## Adding custom spans
+
+To create custom spans for specific operations:
+
+```go
+import "go.opentelemetry.io/otel"
+
+func processOrder(ctx context.Context, orderID string) error {
+    tracer := otel.Tracer("order-service")
+    ctx, span := tracer.Start(ctx, "process-order")
+    defer span.End()
+
+    // Add attributes to the span
+    span.SetAttributes(
+        attribute.String("order.id", orderID),
+    )
+
+    // Your business logic here
+    return nil
+}
+```
+
+## Adding custom attributes and events
+
+```go
+import (
+    "go.opentelemetry.io/otel/attribute"
+    "go.opentelemetry.io/otel/trace"
+)
+
+func handlePayment(ctx context.Context, amount float64) {
+    span := trace.SpanFromContext(ctx)
+
+    // Add attributes
+    span.SetAttributes(
+        attribute.Float64("payment.amount", amount),
+        attribute.String("payment.currency", "USD"),
+    )
+
+    // Add an event
+    span.AddEvent("payment.processed", trace.WithAttributes(
+        attribute.String("status", "success"),
+    ))
+}
+```
+
+## Recording errors
+
+```go
+import "go.opentelemetry.io/otel/codes"
+
+func riskyOperation(ctx context.Context) error {
+    span := trace.SpanFromContext(ctx)
+
+    err := doSomethingRisky()
+    if err != nil {
+        span.RecordError(err)
+        span.SetStatus(codes.Error, err.Error())
+        return err
+    }
+
+    span.SetStatus(codes.Ok, "")
+    return nil
+}
+```
+
+## Next steps
+
+- [Set up alerts](https://signoz.io/docs/alerts-management/notification-channel/slack/) for your Go application
+- [Create dashboards](https://signoz.io/docs/userguide/manage-dashboards/) to visualize metrics
+- [Correlate logs with traces](https://signoz.io/docs/logs-management/send-logs/collect-logs-from-file/)

@@ -1,0 +1,63 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-gorm
+title: GORM OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to GORM database operations
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to GORM, the popular Go ORM.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds GORM-specific tracing to that foundation.
+</Admonition>
+
+## Install GORM OpenTelemetry plugin
+
+```bash
+go get gorm.io/plugin/opentelemetry/tracing
+```
+
+## Configure GORM with tracing
+
+```go
+import (
+	"gorm.io/driver/postgres"
+	"gorm.io/gorm"
+	"gorm.io/plugin/opentelemetry/tracing"
+)
+
+func initDB() (*gorm.DB, error) {
+	dsn := "host=localhost user=postgres password=secret dbname=myapp port=5432"
+
+	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{})
+	if err != nil {
+		return nil, err
+	}
+
+	// Add OpenTelemetry tracing plugin
+	if err := db.Use(tracing.NewPlugin()); err != nil {
+		return nil, err
+	}
+
+	return db, nil
+}
+```
+
+Always use `db.WithContext(ctx)` for trace propagation.
+
+## Sample application
+
+[go-examples/gorm](https://github.com/SigNoz/go-examples/tree/main/gorm)
+
+## Validate
+
+1. Run app, perform DB operations
+2. Open SigNoz → **Traces**
+3. Look for spans like `gorm.Create`, `gorm.Query`
+
+## Next steps
+
+- [MongoDB instrumentation](/docs/instrumentation/golang/mongo)

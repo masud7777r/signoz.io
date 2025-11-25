@@ -1,0 +1,66 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-fiber
+title: Fiber OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to your Fiber web application
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to a Fiber application.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds Fiber-specific middleware to that foundation.
+</Admonition>
+
+## Install Fiber instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/github.com/gofiber/fiber/v2/otelfiber
+```
+
+## Add middleware + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/github.com/gofiber/fiber/v2/otelfiber
+
+import (
+	"github.com/gofiber/fiber/v2"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gofiber/fiber/v2/otelfiber"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// After core OpenTelemetry initTracer()...
+
+app := fiber.New()
+
+// Bare minimum middleware
+app.Use(otelfiber.Middleware("my-fiber-service"))
+
+// Hooking manual tracing
+app.Get("/", func(c *fiber.Ctx) error {
+	span := trace.SpanFromContext(c.Context())
+	span.SetAttributes(attribute.String("custom.key", "value"))
+	span.AddEvent("manual.event")
+	return c.SendString("Hello traced Fiber!")
+})
+```
+
+## Sample application
+
+[go-examples/fiber](https://github.com/SigNoz/go-examples/tree/main/fiber)
+
+## Validate
+
+1. Start your Fiber application
+2. Make requests: `curl http://localhost:8080/`
+3. Open SigNoz → **Traces**
+4. Filter by service name to see Fiber spans (e.g., `GET /`)
+
+Spans include: `http.method`, `http.route`, `http.status_code`
+
+## Next steps
+
+- [Chi instrumentation](/docs/instrumentation/golang/chi)

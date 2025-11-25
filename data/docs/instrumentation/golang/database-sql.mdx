@@ -1,0 +1,67 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-database-sql
+title: database/sql OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to database/sql operations
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to database/sql.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds database/sql-specific tracing.
+</Admonition>
+
+## Install database/sql instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/database/sql/otelsql
+```
+
+## Register driver + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/database/sql/otelsql
+
+import (
+	"database/sql"
+	_ "github.com/lib/pq" // or your driver
+
+	"go.opentelemetry.io/contrib/instrumentation/database/sql/otelsql"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// Register instrumented driver
+sql.Register("postgres", otelsql.WrapDriver("postgres", otelsql.WithAttributes(
+	attribute.String("db.system", "postgresql"),
+)))
+
+db, err := sql.Open("postgres", dsn)
+
+// Usage with manual tracing
+ctx := context.Background()
+span := trace.SpanFromContext(ctx)
+ctx, child := otel.Tracer("db").Start(ctx, "manual-query")
+defer child.End()
+
+rows, err := db.QueryContext(ctx, "SELECT * FROM users")
+```
+
+## Sample application
+
+[go-examples/database-sql](https://github.com/SigNoz/go-examples/tree/main/database-sql)
+
+## Validate
+
+1. Run app, execute queries
+2. Open SigNoz → **Traces**
+3. Look for spans like `db.query` or `db.execute`
+
+Spans include: `db.statement`, `db.system`, `db.operation`
+
+## Next steps
+
+- [GORM instrumentation](/docs/instrumentation/golang/gorm)

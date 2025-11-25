@@ -1,0 +1,68 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-gorilla
+title: Gorilla Mux OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to your Gorilla Mux router
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to a Gorilla Mux application.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds Gorilla-specific middleware to that foundation.
+</Admonition>
+
+## Install Gorilla instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/github.com/gorilla/mux/otelmux
+```
+
+## Add middleware + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/github.com/gorilla/mux/otelmux
+
+import (
+	"net/http"
+
+	"github.com/gorilla/mux"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gorilla/mux/otelmux"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// After core OpenTelemetry initTracer()...
+
+r := mux.NewRouter()
+
+// Bare minimum middleware
+r.Use(otelmux.Middleware("my-gorilla-service"))
+
+// Hooking manual tracing
+r.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+	span := trace.SpanFromContext(r.Context())
+	span.SetAttributes(attribute.String("custom.key", "value"))
+	span.AddEvent("manual.event")
+	w.Write([]byte("Hello traced Gorilla!"))
+})
+```
+
+## Sample application
+
+[go-examples/gorilla](https://github.com/SigNoz/go-examples/tree/main/gorilla)
+
+## Validate
+
+1. Start your Gorilla application
+2. Make requests: `curl http://localhost:8080/`
+3. Open SigNoz → **Traces**
+4. Filter by service name to see Gorilla spans (e.g., `GET /`)
+
+Spans include: `http.method`, `http.route`, `http.status_code`
+
+## Next steps
+
+- [database/sql instrumentation](/docs/instrumentation/golang/database-sql)

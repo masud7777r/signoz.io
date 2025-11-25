@@ -1,0 +1,71 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-chi
+title: Chi OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to your Chi router
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to a Chi application.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds Chi-specific middleware to that foundation.
+</Admonition>
+
+## Install Chi instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/github.com/go-chi/chi/v5/otelchi
+```
+
+## Add middleware + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/github.com/go-chi/chi/v5/otelchi
+
+import (
+	"net/http"
+
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/go-chi/chi/v5/otelchi"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// After core OpenTelemetry initTracer()...
+
+r := chi.NewRouter()
+r.Use(middleware.Recoverer)
+r.Use(middleware.Logger)
+
+// Bare minimum middleware
+r.Use(otelchi.Middleware("my-chi-service"))
+
+// Hooking manual tracing
+r.Get("/", func(w http.ResponseWriter, r *http.Request) {
+	span := trace.SpanFromContext(r.Context())
+	span.SetAttributes(attribute.String("custom.key", "value"))
+	span.AddEvent("manual.event")
+	w.Write([]byte("Hello traced Chi!"))
+})
+```
+
+## Sample application
+
+[go-examples/chi](https://github.com/SigNoz/go-examples/tree/main/chi)
+
+## Validate
+
+1. Start your Chi application
+2. Make requests: `curl http://localhost:8080/`
+3. Open SigNoz → **Traces**
+4. Filter by service name to see Chi spans (e.g., `GET /`)
+
+Spans include: `http.method`, `http.route`, `http.status_code`
+
+## Next steps
+
+- [Gorilla Mux instrumentation](/docs/instrumentation/golang/gorilla)

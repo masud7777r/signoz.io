@@ -1,0 +1,62 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-gin
+title: Gin OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to your Gin web application
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to a Gin application.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first. This guide adds Gin-specific middleware to that foundation.
+</Admonition>
+
+## Install Gin instrumentation
+
+```bash
+go get go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin
+```
+
+## Add middleware + manual tracing
+
+```go
+// go get go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin
+
+import (
+	"github.com/gin-gonic/gin"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/gin-gonic/gin/otelgin"
+	"go.opentelemetry.io/otel/trace"
+	"go.opentelemetry.io/otel/attribute"
+)
+
+// After core OpenTelemetry initTracer()...
+
+r := gin.Default()
+
+// Bare minimum middleware
+r.Use(otelgin.Middleware("my-gin-service"))
+
+// Hooking manual tracing
+r.GET("/", func(c *gin.Context) {
+	ctx := c.Request.Context()
+	span := trace.SpanFromContext(ctx)
+	span.SetAttributes(attribute.String("custom.key", "value"))
+	span.AddEvent("manual.event")
+	c.JSON(200, gin.H{"message": "Hello traced Gin!"})
+})
+```
+
+## Sample application
+
+[go-examples/gin](https://github.com/SigNoz/go-examples/tree/main/gin)
+
+## Validate
+
+curl requests → SigNoz Traces → Gin spans
+
+## Next steps
+
+- [Echo instrumentation](/docs/instrumentation/golang/echo)

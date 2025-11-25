@@ -1,0 +1,53 @@
+---
+date: 2025-01-15
+id: opentelemetry-golang-redis
+title: Redis OpenTelemetry Instrumentation
+description: Add OpenTelemetry tracing to Redis client
+tags: [SigNoz Cloud, Self-Host]
+doc_type: howto
+---
+
+This guide shows you how to add OpenTelemetry instrumentation to Redis.
+
+<Admonition type="info">
+  Complete the [core Go instrumentation setup](/docs/instrumentation/golang/opentelemetry-golang)
+  first.
+</Admonition>
+
+## Install Redis instrumentation
+
+```bash
+go get github.com/redis/go-redis/v9
+go get go.opentelemetry.io/contrib/instrumentation/github.com/redis/go-redis/v9/otelredis/v9
+```
+
+## Instrument Redis client
+
+```go
+import (
+	"context"
+	"github.com/redis/go-redis/v9"
+	"go.opentelemetry.io/contrib/instrumentation/github.com/redis/go-redis/v9/otelredis/v9"
+)
+
+rdb := otelredis.New(
+	v9.NewClient(&v9.Options{Addr: "localhost:6379"}),
+	otelredis.WithAttributes(
+		attribute.String("redis.db.system", "redis"),
+	),
+)
+```
+
+## Sample application
+
+[go-examples/redis](https://github.com/SigNoz/go-examples/tree/main/redis)
+
+## Validate
+
+1. Run app, perform Redis operations
+2. Open SigNoz → **Traces**
+3. Look for `redis.command` spans
+
+## Next steps
+
+- [gRPC Server instrumentation](/docs/instrumentation/golang/grpc-server)
